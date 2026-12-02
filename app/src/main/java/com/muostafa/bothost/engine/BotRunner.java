@@ -4,7 +4,14 @@ import java.io.File;
 import java.net.HttpURLConnection;
 
 public class BotRunner implements Runnable {
-    public enum Status { STOPPED, RUNNING, WAITING_RESTART, FINISHED }
+    static class FatalScript extends RuntimeException { FatalScript(String m) { super(m); } }
+    /** Returns an Arabic explanation if the JS code has a syntax error, else null. */
+    public static String checkSyntax(String code) {
+        try { new ContextFactory().call(cx -> { cx.setOptimizationLevel(-1); cx.setLanguageVersion(Context.VERSION_ES6); cx.compileString(code, "main.js", 1, null); return null; }); return null; }
+        catch (EvaluatorException ee) { return Lint.explainSyntax(code, ee.getMessage(), ee.lineNumber()); }
+        catch (Throwable t) { return null; }
+    }
+    public enum Status { STOPPED, RUNNING, WAITING_RESTART, FINISHED, ERROR }
     public interface Listener { void onChange(BotRunner r); }
 
     public final String id; public volatile String name;
@@ -62,6 +69,12 @@ public class BotRunner implements Runnable {
                 return;
             } catch (StopException e) {
                 break;
+            } catch (FatalScript f) {
+                lastError = f.getMessage();
+                log.add("✖ " + lastError);
+                log.add("⛔ البوت وقف ومش هيعيد التشغيل لوحده. صلّح الكود واضغط تشغيل.");
+                changed(Status.ERROR);
+                return;
             } catch (Throwable t) {
                 if (stop) break;
                 lastError = String.valueOf(t.getMessage() != null ? t.getMessage() : t);
@@ -101,7 +114,15 @@ public class BotRunner implements Runnable {
                 ScriptableObject.putProperty(scope, "__cfg", cfg == null || cfg.trim().isEmpty() ? "{}" : cfg);
                 ScriptableObject.putProperty(scope, "__botName", name);
                 cx.evaluateString(scope, prelude, "prelude.js", 1, null);
-                cx.evaluateString(scope, code, "main.js", 1, null);
+                Script sc;
+                try { sc = cx.compileString(code, "main.js", 1, null); }
+                catch (EvaluatorException ee) { throw new FatalScript(Lint.explainSyntax(code, ee.getMessage(), ee.lineNumber())); }
+                try { sc.exec(cx, scope); }
+                catch (EcmaError ee) {
+                    String f = Lint.explainRuntime(ee.getName(), ee.getErrorMessage(), ee.lineNumber());
+                    if (f != null) throw new FatalScript(f);
+                    throw ee;
+                }
                 return null;
             }
         });

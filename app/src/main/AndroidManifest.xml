@@ -14,6 +14,12 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <service android:name=".BotService" android:exported="false"/>
+        <service android:name=".PyService0" android:process=":py0" android:exported="false"/>
+        <service android:name=".PyService1" android:process=":py1" android:exported="false"/>
+        <service android:name=".PyService2" android:process=":py2" android:exported="false"/>
+        <service android:name=".PyService3" android:process=":py3" android:exported="false"/>
+        <service android:name=".PyService4" android:process=":py4" android:exported="false"/>
+        <service android:name=".PyService5" android:process=":py5" android:exported="false"/>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

@@ -5,3 +5,4 @@ local.properties
 *.keystore
 engine-test/out/
 engine-test/rhino.jar
+zxing.jar

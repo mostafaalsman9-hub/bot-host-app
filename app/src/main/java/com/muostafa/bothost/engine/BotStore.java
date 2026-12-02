@@ -5,28 +5,33 @@ import java.util.*;
 public class BotStore {
     public final File root;
     public BotStore(File root) { this.root = root; root.mkdirs(); }
-    public static class Bot { public String id, name, config, code; public boolean enabled; }
+    public static class Bot { public String id, name, config, code, type = "js"; public boolean enabled; }
+    public static String ext(String type) { return "py".equals(type) ? "py" : "js"; }
     public List<String> ids() {
         ArrayList<String> r = new ArrayList<>();
         File[] fs = root.listFiles();
-        if (fs != null) { Arrays.sort(fs); for (File f : fs) if (f.isDirectory() && new File(f, "main.js").exists()) r.add(f.getName()); }
+        if (fs != null) { Arrays.sort(fs); for (File f : fs) if (f.isDirectory() && (new File(f, "main.js").exists() || new File(f, "main.py").exists())) r.add(f.getName()); }
         return r;
     }
     public File dir(String id) { return new File(root, id); }
     public Bot load(String id) {
         File d = dir(id);
-        if (!new File(d, "main.js").exists()) return null;
-        Bot b = new Bot(); b.id = id;
+        boolean py = new File(d, "main.py").exists();
+        if (!py && !new File(d, "main.js").exists()) return null;
+        Bot b = new Bot(); b.id = id; b.type = py ? "py" : "js";
         b.name = read(new File(d, "name.txt"), id);
         b.config = read(new File(d, "config.json"), "{}");
-        b.code = read(new File(d, "main.js"), "");
+        b.code = read(new File(d, py ? "main.py" : "main.js"), "");
         b.enabled = new File(d, "enabled").exists();
         return b;
     }
     public String newId() { return "bot" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString(new Random().nextInt(1296), 36); }
-    public void save(String id, String name, String config, String code) {
+    public void save(String id, String name, String config, String code) { save(id, name, config, code, "js"); }
+    public void save(String id, String name, String config, String code, String type) {
         File d = dir(id); d.mkdirs();
-        write(new File(d, "name.txt"), name); write(new File(d, "config.json"), config); write(new File(d, "main.js"), code);
+        String e = ext(type);
+        write(new File(d, "name.txt"), name); write(new File(d, "config.json"), config); write(new File(d, "main." + e), code);
+        new File(d, "py".equals(e) ? "main.js" : "main.py").delete();
     }
     public void setEnabled(String id, boolean on) {
         File f = new File(dir(id), "enabled");
