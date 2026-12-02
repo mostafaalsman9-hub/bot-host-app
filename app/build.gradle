@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.muostafa.bothost'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.muostafa.bothost'
+        minSdk 24
+        targetSdk 28
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KS_FILE') ?: 'none.jks')
+            storePassword System.getenv('KS_PASS')
+            keyAlias 'bothost'
+            keyPassword System.getenv('KS_PASS')
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+dependencies { implementation 'org.mozilla:rhino:1.7.15' }

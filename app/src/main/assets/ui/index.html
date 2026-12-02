@@ -1,0 +1,110 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مضيف البوتات</title>
+<style>
+:root{--bg:#0f1420;--card:#192033;--card2:#222b44;--tx:#e8ecf5;--mut:#8f9bb8;--ac:#4f8cff;--ok:#2fc48d;--bad:#ef5b5b;--warn:#f0b429}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif;font-size:15px}
+header{position:sticky;top:0;background:var(--bg);padding:14px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #243049;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}
+button{font:inherit;color:var(--tx);background:var(--card2);border:0;border-radius:10px;padding:10px 14px}
+button.p{background:var(--ac);color:#fff}button.g{background:var(--ok);color:#06241a}button.r{background:var(--bad);color:#fff}button.s{padding:6px 10px;font-size:13px}
+main{padding:12px 14px 90px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--mut)}
+.RUNNING{background:var(--ok)}.WAITING_RESTART{background:var(--warn)}.FINISHED{background:var(--ac)}
+.mut{color:var(--mut);font-size:13px}.warn{background:#3a2f12;border:1px solid #6b5416}.ok{background:#12352a}
+input,textarea{width:100%;background:#0b101b;color:var(--tx);border:1px solid #2a3654;border-radius:10px;padding:10px;font:inherit}
+textarea{font-family:monospace;font-size:13px;direction:ltr;text-align:left;min-height:220px;white-space:pre;overflow:auto}
+textarea.cfg{min-height:90px}
+pre.log{background:#070a12;border-radius:10px;padding:10px;font-size:12px;direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-all;max-height:60vh;overflow:auto;min-height:200px}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1}.tabs .on{background:var(--ac)}
+h3{margin:0 0 6px;font-size:16px}
+</style></head><body>
+<header><button id="back" style="display:none" onclick="onBack()">→</button><h1 id="title">مضيف البوتات</h1><button class="p s" id="hbtn" onclick="newBot()">+ بوت</button></header>
+<main id="m"></main>
+<script src="templates.js"></script>
+<script>
+var A = window.Android || { state:function(){return '{"bots":[]}'}, getBot:function(){return 'null'}, logs:function(){return '{"lines":[],"seq":0}'} };
+var S = {bots:[]}, view='list', cur=null, tab='code', logSeq=0, timer=null;
+function J(s){try{return JSON.parse(s)}catch(e){return null}}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var ST={RUNNING:'شغال',WAITING_RESTART:'بيعيد التشغيل',FINISHED:'خلص',STOPPED:'واقف'};
+function refresh(){ S=J(A.state())||S; if(view==='list')renderList(); else if(view==='edit'&&tab==='logs')pollLogs(); }
+function ago(ms){var s=Math.floor((S.now-ms)/1000);if(s<60)return s+'ث';if(s<3600)return Math.floor(s/60)+'د';if(s<86400)return Math.floor(s/3600)+'س '+Math.floor(s%3600/60)+'د';return Math.floor(s/86400)+'ي'}
+function health(){
+  var h='';
+  if(!S.batteryOk) h+='<div class="card warn"><h3>⚠ مهم عشان البوتات تفضل شغالة</h3><div class="mut">أندرويد ممكن يقتل التطبيق في الخلفية. اضغط وفعّل "السماح" لاستثناء البطارية.</div><div class="row" style="margin-top:10px"><button class="p" onclick="A.batteryExemption()">استثناء البطارية</button><button onclick="A.appSettings()">إعدادات التطبيق</button></div>'+oem()+'</div>';
+  else h+='<div class="card ok"><div>✅ استثناء البطارية مفعّل</div>'+oem(true)+'</div>';
+  return h;
+}
+function oem(small){
+  var t={xiaomi:'شاومي/ريدمي: إعدادات التطبيق ← التشغيل التلقائي (Autostart) فعّله، وتوفير البطارية ← "بدون قيود". ثبّت التطبيق في المهام الأخيرة (قفل).',
+    oppo:'أوبو/ريلمي/ون بلس: السماح بالتشغيل التلقائي وبالنشاط في الخلفية من إعدادات التطبيق.',
+    realme:'ريلمي: السماح بالتشغيل التلقائي وبالنشاط في الخلفية من إعدادات التطبيق.',oneplus:'ون بلس: البطارية ← بدون تحسين، وفعّل التشغيل التلقائي.',
+    huawei:'هواوي/هونر: إدارة التشغيل ← يدوي، وفعّل الكل الثلاثة (تلقائي/ثانوي/تشغيل في الخلفية).',honor:'هونر: إدارة التشغيل ← يدوي وفعّل الثلاثة.',
+    samsung:'سامسونج: البطارية ← حدود الاستخدام في الخلفية ← شيل التطبيق من "التطبيقات النائمة" وحطه في "التطبيقات التي لا تنام أبدا".',
+    vivo:'فيفو: البطارية ← استهلاك الطاقة في الخلفية ← السماح، وفعّل التشغيل التلقائي.',tecno:'تكنو/إنفينكس: إدارة الطاقة ← السماح بالتشغيل في الخلفية، والتشغيل التلقائي.',infinix:'إنفينكس: إدارة الطاقة ← السماح بالتشغيل في الخلفية.'}[S.maker];
+  if(!t) return small?'':'';
+  return '<div class="mut" style="margin-top:8px">📱 نصيحة لجهازك ('+esc(S.maker)+'): '+esc(t)+'</div>';
+}
+function renderList(){
+  var h=health();
+  document.getElementById('title').textContent='مضيف البوتات';
+  document.getElementById('hbtn').style.display='';document.getElementById('back').style.display='none';
+  h+='<div class="card"><div class="row"><b style="flex:1">'+(S.running||0)+' بوت شغال من '+S.bots.length+'</b><button class="g s" onclick="A.startAll();setTimeout(refresh,300)">شغّل الكل</button><button class="r s" onclick="A.stopAll();setTimeout(refresh,300)">أوقف الكل</button></div><div class="mut" style="margin-top:6px">الخدمة: '+(S.service?'شغالة (فيه إشعار ثابت)':'واقفة')+'</div></div>';
+  if(!S.bots.length) h+='<div class="card" style="text-align:center"><h3>لسه مفيش بوتات</h3><div class="mut">اضغط "+ بوت" واختار قالب جاهز.</div></div>';
+  S.bots.forEach(function(b){
+    h+='<div class="card" onclick="openBot(\''+b.id+'\')"><div class="row"><span class="dot '+b.status+'"></span><b style="flex:1">'+esc(b.name)+'</b><span class="mut">'+ST[b.status]+(b.alive&&b.startedAt?' · '+ago(b.startedAt):'')+'</span></div>'
+    +(b.lastError&&b.status!=='RUNNING'?'<div class="mut" style="color:#f08a8a;margin-top:6px">آخر خطأ: '+esc(b.lastError.slice(0,120))+'</div>':'')
+    +'<div class="row" style="margin-top:10px" onclick="event.stopPropagation()">'
+    +(b.alive?'<button class="r s" onclick="A.stop(\''+b.id+'\');setTimeout(refresh,300)">إيقاف</button><button class="s" onclick="A.restart(\''+b.id+'\');setTimeout(refresh,500)">إعادة تشغيل</button>':'<button class="g s" onclick="A.start(\''+b.id+'\');setTimeout(refresh,300)">تشغيل</button>')
+    +'<button class="s" onclick="openBot(\''+b.id+'\',\'logs\')">السجل</button>'+(b.enabled?'<span class="mut">يشتغل تلقائيا</span>':'')+'</div></div>';
+  });
+  document.getElementById('m').innerHTML=h;
+}
+function newBot(){
+  view='new';document.getElementById('back').style.display='';document.getElementById('hbtn').style.display='none';document.getElementById('title').textContent='اختار قالب';
+  var h='';TEMPLATES.forEach(function(t,i){h+='<div class="card" onclick="fromTpl('+i+')"><h3>'+esc(t.title)+'</h3><div class="mut">'+esc(t.desc)+'</div></div>'});
+  document.getElementById('m').innerHTML=h;
+}
+function fromTpl(i){var t=TEMPLATES[i];cur={id:'',name:t.key==='blank'?'بوت جديد':t.title.split(' (')[0],config:t.config,code:t.code};tab='code';view='edit';renderEdit();}
+function openBot(id,t){var b=J(A.getBot(id));if(!b)return;cur=b;tab=t||'code';logSeq=0;view='edit';renderEdit();}
+function renderEdit(){
+  document.getElementById('back').style.display='';document.getElementById('hbtn').style.display='none';document.getElementById('title').textContent=cur.name;
+  var h='<div class="tabs"><button class="'+(tab==='code'?'on':'')+'" onclick="setTab(\'code\')">الكود</button><button class="'+(tab==='logs'?'on':'')+'" onclick="setTab(\'logs\')">السجل</button><button class="'+(tab==='help'?'on':'')+'" onclick="setTab(\'help\')">مساعدة</button></div>';
+  if(tab==='code'){
+    h+='<label>اسم البوت</label><input id="nm" value="'+esc(cur.name)+'">'
+     +'<label>الإعدادات (JSON) - بتوصلها في الكود باسم config</label><textarea class="cfg" id="cf" spellcheck="false">'+esc(cur.config)+'</textarea>'
+     +'<label>الكود (JavaScript)</label><textarea id="cd" spellcheck="false" autocapitalize="off" autocorrect="off">'+esc(cur.code)+'</textarea>'
+     +'<div class="row" style="margin-top:12px"><button class="p" onclick="save(false)">حفظ</button><button class="g" onclick="save(true)">حفظ وتشغيل</button>'
+     +(cur.id?'<button onclick="A.copy(document.getElementById(\'cd\').value)">نسخ الكود</button><button class="r" onclick="del()">حذف</button>':'')+'</div>';
+  } else if(tab==='logs'){
+    h+='<div class="row" style="margin-bottom:8px"><button class="s g" onclick="A.start(cur.id)">تشغيل</button><button class="s r" onclick="A.stop(cur.id)">إيقاف</button><button class="s" onclick="A.clearLogs(cur.id);logSeq=0;document.getElementById(\'lg\').textContent=\'\'">مسح</button></div><pre class="log" id="lg"></pre>';
+    logSeq=0;
+  } else {
+    h+='<div class="card"><h3>إزاي بيشتغل</h3><div class="mut" style="line-height:1.8">كل بوت سكريبت جافاسكريبت بيشتغل جوه التطبيق نفسه (من غير سيرفر). التطبيق بيشغّل خدمة أمامية بإشعار ثابت وwake lock، وبيرجع يشغّل البوتات اللي مفعّلة بعد إعادة تشغيل الموبايل.</div></div>'
+    +'<div class="card"><h3>الدوال المتاحة</h3><pre class="log" style="min-height:0">log(...)            تسجيل في السجل\nsleep(ms)           انتظار\nloop(fn, ms)        تشغيل fn كل ms للأبد\nconfig              الإعدادات (JSON)\nstore.get/set/del   تخزين دائم\nnotify(title,text)  إشعار على الموبايل\nhttp.get(url,opts)  http.post(url,{json:{}})\n   → {status, ok, text, json()}\ntg.run({commands,message})  بوت تيليجرام\ntg.send(chat,text)  tg.call(method,params)\ndiscord.send(webhook,text)</pre></div>'
+    +'<div class="card"><h3>حدود</h3><div class="mut" style="line-height:1.8">جافاسكريبت فقط (نسخة Rhino، فيها let/const والدوال السهمية لكن مفيهاش class ولا async/await؛ الدوال هنا متزامنة فبتكتب الكود بشكل عادي). بوتات Python/Node الجاهزة لا تشتغل هنا، حوّلها لجافاسكريبت أو شغّلها في Termux. التوكنات بتتخزن على جهازك بدون تشفير.</div></div>';
+  }
+  document.getElementById('m').innerHTML=h;
+  if(tab==='logs')pollLogs();
+}
+function setTab(t){if(view==='edit'&&tab==='code'&&document.getElementById('cd')){cur.name=document.getElementById('nm').value;cur.config=document.getElementById('cf').value;cur.code=document.getElementById('cd').value}tab=t;renderEdit()}
+function save(run){
+  var nm=document.getElementById('nm').value,cf=document.getElementById('cf').value,cd=document.getElementById('cd').value;
+  try{JSON.parse(cf||'{}')}catch(e){A.toast('الإعدادات مش JSON صحيح: '+e.message);return}
+  var id=A.saveBot(cur.id||'',nm,cf,cd);cur.id=id;cur.name=nm;cur.config=cf;cur.code=cd;
+  if(run){A.restart(id);cur.id=id;tab='logs';renderEdit();}else A.toast('تم الحفظ (أعد تشغيل البوت عشان يطبق)');
+}
+function del(){if(confirm('حذف البوت "'+cur.name+'" نهائيا؟')){A.deleteBot(cur.id);onBack();}}
+function pollLogs(){var el=document.getElementById('lg');if(!el||!cur.id)return;var r=J(A.logs(cur.id,logSeq));if(!r)return;if(r.seq<logSeq){logSeq=0;el.textContent='';r=J(A.logs(cur.id,0));}
+  if(r.lines.length){var atEnd=el.scrollTop+el.clientHeight>=el.scrollHeight-30;el.textContent+=r.lines.join('\n')+'\n';if(atEnd||logSeq===0)el.scrollTop=el.scrollHeight;}logSeq=r.seq;}
+window.onBack=function(){
+  if(view==='edit'||view==='new'){view='list';refresh();renderList();return true}
+  return false;
+};
+setInterval(function(){S=J(A.state())||S;if(view==='list')renderList();else if(view==='edit'&&tab==='logs')pollLogs()},1500);
+refresh();
+</script></body></html>
